@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>🍽️ 선릉역 점심 맛집 지도</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+      background: #f5f5f5;
+      color: #222;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ── 헤더 ── */
+    header {
+      background: #fff;
+      border-bottom: 1px solid #e0e0e0;
+      padding: 14px 20px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-shrink: 0;
+      z-index: 1000;
+      box-shadow: 0 2px 8px rgba(0,0,0,.06);
+    }
+    header h1 { font-size: 1.15rem; font-weight: 700; color: #111; }
+    header span.sub { font-size: .8rem; color: #888; margin-left: 4px; }
+
+    /* ── 필터 바 ── */
+    .filter-bar {
+      background: #fff;
+      padding: 10px 16px;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      border-bottom: 1px solid #e8e8e8;
+      flex-shrink: 0;
+    }
+    .filter-btn {
+      padding: 6px 14px;
+      border-radius: 20px;
+      border: 1.5px solid #ddd;
+      background: #fff;
+      font-size: .82rem;
+      cursor: pointer;
+      transition: all .18s;
+      font-family: inherit;
+      color: #555;
+      font-weight: 500;
+    }
+    .filter-btn:hover { border-color: #FF6B35; color: #FF6B35; }
+    .filter-btn.active {
+      background: #FF6B35;
+      border-color: #FF6B35;
+      color: #fff;
+    }
+
+    /* ── 메인 레이아웃 ── */
+    .main {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    /* ── 사이드바 ── */
+    .sidebar {
+      width: 320px;
+      background: #fff;
+      overflow-y: auto;
+      border-right: 1px solid #e8e8e8;
+      flex-shrink: 0;
+    }
+    .sidebar-header {
+      padding: 14px 16px 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #f0f0f0;
+    }
+    .sidebar-header span { font-size: .82rem; color: #888; }
+    .btn-add {
+      background: #FF6B35;
+      color: #fff;
+      border: none;
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-size: .8rem;
+      cursor: pointer;
+      font-family: inherit;
+      font-weight: 600;
+      transition: background .18s;
+    }
+    .btn-add:hover { background: #e85c28; }
+
+    /* ── 맛집 카드 ── */
+    .restaurant-card {
+      padding: 14px 16px;
+      border-bottom: 1px solid #f4f4f4;
+      cursor: pointer;
+      transition: background .15s;
+      position: relative;
+    }
+    .restaurant-card:hover { background: #fff8f5; }
+    .restaurant-card.selected { background: #fff3ee; border-left: 3px solid #FF6B35; }
+
+    .card-top { display: flex; align-items: flex-start; justify-content: space-between; }
+    .card-name { font-size: .95rem; font-weight: 700; color: #1a1a1a; }
+    .card-category {
+      font-size: .72rem;
+      padding: 2px 8px;
+      border-radius: 12px;
+      font-weight: 600;
+      flex-shrink: 0;
+      margin-left: 8px;
+    }
+    .card-meta {
+      margin-top: 5px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .stars { color: #F5A623; font-size: .85rem; letter-spacing: -.5px; }
+    .rating-num { font-size: .8rem; font-weight: 600; color: #444; }
+    .card-desc { font-size: .78rem; color: #777; margin-top: 5px; line-height: 1.45; }
+    .card-price { font-size: .78rem; color: #FF6B35; font-weight: 600; margin-top: 4px; }
+
+    .review-area {
+      margin-top: 10px;
+      background: #fafafa;
+      border-radius: 8px;
+      padding: 8px 10px;
+      display: none;
+    }
+    .restaurant-card.selected .review-area { display: block; }
+    .review-area textarea {
+      width: 100%;
+      border: 1px solid #e0e0e0;
+      border-radius: 6px;
+      padding: 7px 9px;
+      font-size: .78rem;
+      font-family: inherit;
+      resize: none;
+      background: #fff;
+      color: #333;
+      line-height: 1.5;
+    }
+    .review-area textarea:focus { outline: none; border-color: #FF6B35; }
+    .review-actions {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 6px;
+    }
+    .star-input { display: flex; gap: 2px; cursor: pointer; font-size: 1.1rem; }
+    .star-input span { color: #ddd; transition: color .1s; }
+    .star-input span.on { color: #F5A623; }
+    .btn-save-review {
+      font-size: .76rem;
+      padding: 4px 12px;
+      background: #222;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .btn-save-review:hover { background: #FF6B35; }
+
+    /* ── 지도 ── */
+    #map { flex: 1; }
+
+    /* ── 팝업 모달 ── */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,.45);
+      z-index: 2000;
+      justify-content: center;
+      align-items: center;
+    }
+    .modal-overlay.open { display: flex; }
+    .modal {
+      background: #fff;
+      border-radius: 16px;
+      padding: 28px 24px;
+      width: 380px;
+      max-width: 95vw;
+      box-shadow: 0 20px 60px rgba(0,0,0,.18);
+    }
+    .modal h2 { font-size: 1.05rem; font-weight: 700; margin-bottom: 18px; }
+    .form-row { margin-bottom: 13px; }
+    .form-row label { display: block; font-size: .78rem; color: #666; margin-bottom: 5px; font-weight: 600; }
+    .form-row input, .form-row select, .form-row textarea {
+      width: 100%;
+      padding: 9px 12px;
+      border: 1.5px solid #e0e0e0;
+      border-radius: 8px;
+      font-size: .85rem;
+      font-family: inherit;
+      color: #333;
+    }
+    .form-row input:focus, .form-row select:focus, .form-row textarea:focus {
+      outline: none;
+      border-color: #FF6B35;
+    }
+    .modal-btns { display: flex; gap: 10px; margin-top: 20px; }
+    .modal-btns button {
+      flex: 1;
+      padding: 11px;
+      border-radius: 10px;
+      border: none;
+      font-size: .88rem;
+      font-family: inherit;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-cancel { background: #f0f0f0; color: #555; }
+    .btn-submit { background: #FF6B35; color: #fff; }
+    .btn-submit:hover { background: #e85c28; }
+
+    /* ── 카테고리 색상 ── */
+    .cat-한식 { background: #FFF0E6; color: #D4520A; }
+    .cat-일식 { background: #E8F4F8; color: #1A6B8A; }
+    .cat-중식 { background: #F0F8E8; color: #3A7A1A; }
+    .cat-양식 { background: #F5EEF8; color: #6B2D8A; }
+    .cat-분식 { background: #FEF9E7; color: #8A6A0A; }
+    .cat-카페 { background: #FDE8E8; color: #8A1A1A; }
+
+    .marker-label {
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    /* 빈 상태 */
+    .empty-state {
+      padding: 40px 20px;
+      text-align: center;
+      color: #bbb;
+      font-size: .85rem;
+    }
+
+    /* 검색 */
+    .search-wrap {
+      padding: 10px 16px;
+      border-bottom: 1px solid #f0f0f0;
+    }
+    .search-wrap input {
+      width: 100%;
+      padding: 8px 12px;
+      border: 1.5px solid #e8e8e8;
+      border-radius: 8px;
+      font-size: .83rem;
+      font-family: inherit;
+    }
+    .search-wrap input:focus { outline: none; border-color: #FF6B35; }
+
+    @media (max-width: 640px) {
+      .sidebar { width: 100%; position: absolute; bottom: 0; z-index: 999; max-height: 45vh; border-top: 2px solid #ddd; }
+      .main { flex-direction: column; }
+      #map { height: 55vh; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- 헤더 -->
+<header>
+  <div>🍽️</div>
+  <div>
+    <h1>선릉역 점심 맛집 지도 <span class="sub">by 푸호링</span></h1>
+  </div>
+</header>
+
+<!-- 카테고리 필터 -->
+<div class="filter-bar">
+  <button class="filter-btn active" data-cat="전체">🍴 전체</button>
+  <button class="filter-btn" data-cat="한식">🥘 한식</button>
+  <button class="filter-btn" data-cat="일식">🍱 일식</button>
+  <button class="filter-btn" data-cat="중식">🥢 중식</button>
+  <button class="filter-btn" data-cat="양식">🍝 양식</button>
+  <button class="filter-btn" data-cat="분식">🍜 분식</button>
+  <button class="filter-btn" data-cat="카페">☕ 카페</button>
+</div>
+
+<!-- 메인 -->
+<div class="main">
+  <!-- 사이드바 -->
+  <div class="sidebar">
+    <div class="search-wrap">
+      <input type="text" id="searchInput" placeholder="🔍 맛집 이름 검색..." />
+    </div>
+    <div class="sidebar-header">
+      <span id="countLabel">전체 <b>18</b>곳</span>
+      <button class="btn-add" id="btnAddOpen">+ 맛집 추가</button>
+    </div>
+    <div id="restaurantList"></div>
+  </div>
+
+  <!-- 지도 -->
+  <div id="map"></div>
+</div>
+
+<!-- 맛집 추가 모달 -->
+<div class="modal-overlay" id="addModal">
+  <div class="modal">
+    <h2>🆕 새 맛집 추가</h2>
+    <div class="form-row">
+      <label>가게 이름 *</label>
+      <input type="text" id="f-name" placeholder="예: 광화문국밥 선릉점" />
+    </div>
+    <div class="form-row">
+      <label>카테고리 *</label>
+      <select id="f-cat">
+        <option value="한식">🥘 한식</option>
+        <option value="일식">🍱 일식</option>
+        <option value="중식">🥢 중식</option>
+        <option value="양식">🍝 양식</option>
+        <option value="분식">🍜 분식</option>
+        <option value="카페">☕ 카페</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label>주소 (선릉역 기준)</label>
+      <input type="text" id="f-addr" placeholder="예: 테헤란로 123" />
+    </div>
+    <div class="form-row">
+      <label>대표 메뉴</label>
+      <input type="text" id="f-menu" placeholder="예: 된장찌개, 삼겹살" />
+    </div>
+    <div class="form-row">
+      <label>가격대</label>
+      <input type="text" id="f-price" placeholder="예: 8,000~12,000원" />
+    </div>
+    <div class="form-row">
+      <label>한 줄 메모</label>
+      <textarea id="f-desc" rows="2" placeholder="분위기, 특징 등 자유롭게!"></textarea>
+    </div>
+    <div class="modal-btns">
+      <button class="btn-cancel" id="btnModalClose">취소</button>
+      <button class="btn-submit" id="btnSubmit">추가하기</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── 초기 맛집 데이터 ──────────────────────────────
+const INITIAL_RESTAURANTS = [
+  {
+    id: 1,
+    name: "광화문국밥",
+    category: "한식",
+    address: "선릉로 521",
+    menu: "순대국밥, 수육국밥",
+    price: "9,000~11,000원",
+    desc: "진하고 깊은 국밥 맛집. 점심 시간엔 줄 서야 할 수도!",
+    lat: 37.5096, lng: 127.0468,
+    rating: 4.5, review: ""
+  },
+  {
+    id: 2,
+    name: "하남돼지집 선릉점",
+    category: "한식",
+    address: "테헤란로 309",
+    menu: "항정살, 삼겹살",
+    price: "15,000~20,000원",
+    desc: "두꺼운 항정살이 일품. 저녁보다 점심 세트가 가성비 good",
+    lat: 37.5082, lng: 127.0481,
+    rating: 4.3, review: ""
+  },
+  {
+    id: 3,
+    name: "한신포차 선릉점",
+    category: "한식",
+    address: "선릉로 428",
+    menu: "닭볶음탕, 해물파전",
+    price: "10,000~15,000원",
+    desc: "포차 분위기에 든든한 한식. 점심 정식 메뉴 있음",
+    lat: 37.5101, lng: 127.0462,
+    rating: 4.0, review: ""
+  },
+  {
+    id: 4,
+    name: "스시야 선릉",
+    category: "일식",
+    address: "테헤란로 421",
+    menu: "점심 런치 스시 세트",
+    price: "12,000~18,000원",
+    desc: "가성비 있는 점심 스시 세트. 11시 30분엔 가야 자리 잡음",
+    lat: 37.5089, lng: 127.0488,
+    rating: 4.6, review: ""
+  },
+  {
+    id: 5,
+    name: "이치란 라멘 강남점",
+    category: "일식",
+    address: "테헤란로 335",
+    menu: "돈코츠 라멘",
+    price: "12,000~15,000원",
+    desc: "혼밥하기 좋은 1인 부스 구조. 진한 돼지뼈 육수 라멘",
+    lat: 37.5078, lng: 127.0476,
+    rating: 4.4, review: ""
+  },
+  {
+    id: 6,
+    name: "규카츠 미소노",
+    category: "일식",
+    address: "선릉로 514",
+    menu: "규카츠, 정식 세트",
+    price: "14,000~19,000원",
+    desc: "바삭한 규카츠 전문점. 돌판에 직접 구워먹는 재미",
+    lat: 37.5093, lng: 127.0455,
+    rating: 4.7, review: ""
+  },
+  {
+    id: 7,
+    name: "진진 중화요리",
+    category: "중식",
+    address: "테헤란로 508",
+    menu: "짜장면, 짬뽕, 탕수육",
+    price: "9,000~20,000원",
+    desc: "강남구 유명 중화요리. 탕수육이 정말 바삭바삭",
+    lat: 37.5072, lng: 127.0492,
+    rating: 4.5, review: ""
+  },
+  {
+    id: 8,
+    name: "왕가네 양꼬치",
+    category: "중식",
+    address: "선릉로 155길",
+    menu: "양꼬치, 짜장면",
+    price: "11,000~16,000원",
+    desc: "정통 중국식 양꼬치. 향신료 향이 진해서 호불호 있음",
+    lat: 37.5107, lng: 127.0479,
+    rating: 4.1, review: ""
+  },
+  {
+    id: 9,
+    name: "애슐리 퀸즈 선릉점",
+    category: "양식",
+    address: "테헤란로 415",
+    menu: "샐러드바, 파스타, 피자",
+    price: "19,900~25,900원",
+    desc: "무제한 샐러드바. 여럿이 가면 가성비 괜찮음",
+    lat: 37.5085, lng: 127.0467,
+    rating: 3.9, review: ""
+  },
+  {
+    id: 10,
+    name: "파스타가 좋다",
+    category: "양식",
+    address: "선릉로 431",
+    menu: "봉골레, 까르보나라, 명란 파스타",
+    price: "12,000~16,000원",
+    desc: "직장인들 사이 소문난 파스타 맛집. 런치 세트 강추!",
+    lat: 37.5098, lng: 127.0491,
+    rating: 4.4, review: ""
+  },
+  {
+    id: 11,
+    name: "버거킹 선릉역점",
+    category: "양식",
+    address: "테헤란로 302",
+    menu: "와퍼, 통새우버거",
+    price: "7,000~12,000원",
+    desc: "빠르게 해결해야 할 때. 와퍼세트 항상 옳다",
+    lat: 37.5075, lng: 127.0460,
+    rating: 3.7, review: ""
+  },
+  {
+    id: 12,
+    name: "명동칼국수 선릉",
+    category: "분식",
+    address: "선릉로 422",
+    menu: "바지락 칼국수, 만두",
+    price: "9,000~11,000원",
+    desc: "시원한 바지락 국물이 일품. 만두도 같이 먹으면 든든",
+    lat: 37.5104, lng: 127.0472,
+    rating: 4.2, review: ""
+  },
+  {
+    id: 13,
+    name: "엽기떡볶이 선릉점",
+    category: "분식",
+    address: "테헤란로 445",
+    menu: "엽기 떡볶이, 라볶이",
+    price: "8,000~13,000원",
+    desc: "매운 것 좋아하면 강추. 치즈토핑 추가하면 더 맛있음",
+    lat: 37.5068, lng: 127.0484,
+    rating: 4.0, review: ""
+  },
+  {
+    id: 14,
+    name: "이삭 토스트 선릉역",
+    category: "분식",
+    address: "선릉역 지하상가",
+    menu: "채소 토스트, 햄치즈 토스트",
+    price: "3,500~5,500원",
+    desc: "빠른 점심 때 최고. 계란 듬뿍 넣은 토스트 인기",
+    lat: 37.5087, lng: 127.0473,
+    rating: 4.0, review: ""
+  },
+  {
+    id: 15,
+    name: "스타벅스 선릉역점",
+    category: "카페",
+    address: "테헤란로 318",
+    menu: "아메리카노, 라떼, 샌드위치",
+    price: "4,500~8,000원",
+    desc: "식사 후 커피 한 잔. 자리 여유 있어서 잠깐 쉬기 좋음",
+    lat: 37.5080, lng: 127.0469,
+    rating: 4.1, review: ""
+  },
+  {
+    id: 16,
+    name: "블루보틀 삼성점",
+    category: "카페",
+    address: "테헤란로 503",
+    menu: "뉴올리언스 아이스 커피",
+    price: "6,000~9,000원",
+    desc: "힙한 분위기의 스페셜티 카피. 뉴올리언스 라떼 추천",
+    lat: 37.5110, lng: 127.0488,
+    rating: 4.5, review: ""
+  },
+  {
+    id: 17,
+    name: "본죽 선릉점",
+    category: "한식",
+    address: "선릉로 432",
+    menu: "전복죽, 버섯들깨죽, 녹두죽",
+    price: "8,000~14,000원",
+    desc: "몸이 안 좋을 때 생각나는 곳. 속 편한 한 끼",
+    lat: 37.5092, lng: 127.0462,
+    rating: 4.0, review: ""
+  },
+  {
+    id: 18,
+    name: "두손가득 보쌈",
+    category: "한식",
+    address: "선릉로 521-1",
+    menu: "보쌈 정식, 족발",
+    price: "13,000~18,000원",
+    desc: "점심 보쌈 정식이 가성비 최고. 김치가 특히 맛있음",
+    lat: 37.5099, lng: 127.0476,
+    rating: 4.3, review: ""
+  }
+];
+
+// ── 상태 관리 ──────────────────────────────────────
+let restaurants = [];
+let selectedId = null;
+let activeCategory = "전체";
+let searchQuery = "";
+let markers = {};
+let tempRating = {};
+
+function loadData() {
+  const saved = localStorage.getItem("seolleung_restaurants");
+  if (saved) {
+    restaurants = JSON.parse(saved);
+  } else {
+    restaurants = INITIAL_RESTAURANTS.map(r => ({...r}));
+    saveData();
+  }
+}
+
+function saveData() {
+  localStorage.setItem("seolleung_restaurants", JSON.stringify(restaurants));
+}
+
+// ── 지도 초기화 ────────────────────────────────────
+const map = L.map("map", { zoomControl: true }).setView([37.5087, 127.0473], 16);
+
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  attribution: "© OpenStreetMap contributors"
+}).addTo(map);
+
+// 선릉역 아이콘
+const stationIcon = L.divIcon({
+  className: "",
+  html: `<div style="background:#222;color:#fff;border-radius:50%;width:36px;height:36px;display:flex;align-items:center;justify-content:center;font-size:1.1rem;box-shadow:0 2px 8px rgba(0,0,0,.3);border:2px solid #fff;">🚇</div>`,
+  iconSize: [36, 36],
+  iconAnchor: [18, 18]
+});
+
+L.marker([37.5087, 127.0473], { icon: stationIcon })
+  .addTo(map)
+  .bindPopup("<b>선릉역</b><br>여기 기준으로 맛집 탐색!")
+  .openPopup();
+
+// ── 카테고리 색상 ──────────────────────────────────
+const CAT_COLORS = {
+  "한식": "#D4520A",
+  "일식": "#1A6B8A",
+  "중식": "#3A7A1A",
+  "양식": "#6B2D8A",
+  "분식": "#8A6A0A",
+  "카페": "#8A1A1A"
+};
+const CAT_EMOJI = {
+  "한식": "🥘", "일식": "🍱", "중식": "🥢",
+  "양식": "🍝", "분식": "🍜", "카페": "☕"
+};
+
+function makeMarkerIcon(r, selected) {
+  const color = CAT_COLORS[r.category] || "#555";
+  const emoji = CAT_EMOJI[r.category] || "🍴";
+  const size = selected ? 40 : 32;
+  const border = selected ? "3px solid #FF6B35" : "2px solid #fff";
+  return L.divIcon({
+    className: "",
+    html: `<div style="background:${color};color:#fff;border-radius:50%;width:${size}px;height:${size}px;display:flex;align-items:center;justify-content:center;font-size:${selected?'1.1':'0.9'}rem;box-shadow:0 2px 10px rgba(0,0,0,.25);border:${border};transition:all .2s;">${emoji}</div>`,
+    iconSize: [size, size],
+    iconAnchor: [size/2, size/2]
+  });
+}
+
+// ── 별점 렌더 ─────────────────────────────────────
+function starsHTML(rating) {
+  const full = Math.floor(rating);
+  const half = rating % 1 >= 0.5;
+  let s = "";
+  for (let i = 1; i <= 5; i++) {
+    if (i <= full) s += "★";
+    else if (i === full + 1 && half) s += "½";
+    else s += "☆";
+  }
+  return s;
+}
+
+// ── 필터링 ────────────────────────────────────────
+function filteredRestaurants() {
+  return restaurants.filter(r => {
+    const catOk = activeCategory === "전체" || r.category === activeCategory;
+    const searchOk = !searchQuery || r.name.includes(searchQuery) || r.menu.includes(searchQuery);
+    return catOk && searchOk;
+  });
+}
+
+// ── 렌더 ─────────────────────────────────────────
+function render() {
+  const list = filteredRestaurants();
+  const container = document.getElementById("restaurantList");
+  const countLabel = document.getElementById("countLabel");
+
+  countLabel.innerHTML = `${activeCategory === "전체" ? "전체" : activeCategory} <b>${list.length}</b>곳`;
+
+  // 마커 전부 제거 후 재생성
+  Object.values(markers).forEach(m => map.removeLayer(m));
+  markers = {};
+
+  if (list.length === 0) {
+    container.innerHTML = `<div class="empty-state">😅 해당하는 맛집이 없어요</div>`;
+    return;
+  }
+
+  container.innerHTML = "";
+
+  list.forEach(r => {
+    // 카드 생성
+    const card = document.createElement("div");
+    card.className = "restaurant-card" + (r.id === selectedId ? " selected" : "");
+    card.dataset.id = r.id;
+
+    const myRating = tempRating[r.id] ?? r.rating;
+
+    card.innerHTML = `
+      <div class="card-top">
+        <div class="card-name">${r.name}</div>
+        <span class="card-category cat-${r.category}">${CAT_EMOJI[r.category]} ${r.category}</span>
+      </div>
+      <div class="card-meta">
+        <span class="stars">${starsHTML(r.rating)}</span>
+        <span class="rating-num">${r.rating.toFixed(1)}</span>
+      </div>
+      <div class="card-desc">${r.desc}</div>
+      <div class="card-price">💰 ${r.price} · ${r.menu}</div>
+      <div class="review-area" id="review-${r.id}">
+        <div class="star-input" id="stars-${r.id}">
+          ${[1,2,3,4,5].map(i => `<span data-star="${i}" class="${i <= Math.round(myRating) ? 'on' : ''}">${i <= Math.round(myRating) ? '★':'☆'}</span>`).join("")}
+        </div>
+        <textarea id="ta-${r.id}" rows="3" placeholder="여기에 메모를 남겨보세요 ✏️">${r.review || ""}</textarea>
+        <div class="review-actions">
+          <div style="font-size:.75rem;color:#aaa;">내 평점 / 메모</div>
+          <button class="btn-save-review" data-id="${r.id}">💾 저장</button>
+        </div>
+      </div>
+    `;
+    container.appendChild(card);
+
+    // 별점 인터랙션
+    const starEl = document.getElementById(`stars-${r.id}`);
+    if (starEl) {
+      starEl.querySelectorAll("span").forEach(s => {
+        s.addEventListener("click", () => {
+          const val = parseInt(s.dataset.star);
+          tempRating[r.id] = val;
+          starEl.querySelectorAll("span").forEach((sp, idx) => {
+            sp.textContent = idx < val ? "★" : "☆";
+            sp.classList.toggle("on", idx < val);
+          });
+        });
+      });
+    }
+
+    // 저장 버튼
+    card.querySelectorAll(".btn-save-review").forEach(btn => {
+      btn.addEventListener("click", e => {
+        e.stopPropagation();
+        const id = parseInt(btn.dataset.id);
+        const idx = restaurants.findIndex(x => x.id === id);
+        if (idx !== -1) {
+          const newRating = tempRating[id] ?? restaurants[idx].rating;
+          const ta = document.getElementById(`ta-${id}`);
+          restaurants[idx].rating = newRating;
+          restaurants[idx].review = ta ? ta.value : "";
+          saveData();
+          render();
+          setTimeout(() => {
+            document.querySelector(`[data-id="${id}"]`)?.classList.add("selected");
+            document.getElementById(`review-${id}`)?.style.setProperty("display","block");
+          }, 50);
+        }
+      });
+    });
+
+    // 카드 클릭 → 선택
+    card.addEventListener("click", () => {
+      const id = parseInt(card.dataset.id);
+      if (selectedId === id) {
+        selectedId = null;
+      } else {
+        selectedId = id;
+        // 지도 포커스
+        const rest = restaurants.find(x => x.id === id);
+        if (rest) map.flyTo([rest.lat, rest.lng], 17, { duration: 0.8 });
+      }
+      render();
+    });
+
+    // 마커 생성
+    const marker = L.marker([r.lat, r.lng], {
+      icon: makeMarkerIcon(r, r.id === selectedId)
+    }).addTo(map);
+
+    marker.bindTooltip(`<b>${r.name}</b><br>${CAT_EMOJI[r.category]} ${r.category} · ${r.price}`, {
+      direction: "top", offset: [0, -16]
+    });
+
+    marker.on("click", () => {
+      selectedId = r.id;
+      render();
+      // 카드로 스크롤
+      setTimeout(() => {
+        const el = document.querySelector(`[data-id="${r.id}"]`);
+        if (el) el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }, 100);
+    });
+
+    markers[r.id] = marker;
+  });
+}
+
+// ── 필터 버튼 ─────────────────────────────────────
+document.querySelectorAll(".filter-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".filter-btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    activeCategory = btn.dataset.cat;
+    selectedId = null;
+    render();
+  });
+});
+
+// ── 검색 ─────────────────────────────────────────
+document.getElementById("searchInput").addEventListener("input", e => {
+  searchQuery = e.target.value.trim();
+  selectedId = null;
+  render();
+});
+
+// ── 맛집 추가 모달 ────────────────────────────────
+document.getElementById("btnAddOpen").addEventListener("click", () => {
+  document.getElementById("addModal").classList.add("open");
+});
+document.getElementById("btnModalClose").addEventListener("click", () => {
+  document.getElementById("addModal").classList.remove("open");
+});
+document.getElementById("addModal").addEventListener("click", e => {
+  if (e.target === document.getElementById("addModal")) {
+    document.getElementById("addModal").classList.remove("open");
+  }
+});
+
+document.getElementById("btnSubmit").addEventListener("click", () => {
+  const name = document.getElementById("f-name").value.trim();
+  const cat  = document.getElementById("f-cat").value;
+  const addr = document.getElementById("f-addr").value.trim();
+  const menu = document.getElementById("f-menu").value.trim();
+  const price= document.getElementById("f-price").value.trim();
+  const desc = document.getElementById("f-desc").value.trim();
+
+  if (!name) { alert("가게 이름을 입력해주세요!"); return; }
+
+  // 선릉역 근처 랜덤 좌표 (±0.008도 이내)
+  const lat = 37.5087 + (Math.random() - 0.5) * 0.016;
+  const lng = 127.0473 + (Math.random() - 0.5) * 0.016;
+
+  const newRest = {
+    id: Date.now(),
+    name, category: cat, address: addr,
+    menu: menu || "메뉴 미입력",
+    price: price || "가격 미입력",
+    desc: desc || "새로 추가된 맛집입니다.",
+    lat, lng, rating: 4.0, review: ""
+  };
+
+  restaurants.push(newRest);
+  saveData();
+
+  // 폼 초기화
+  ["f-name","f-addr","f-menu","f-price","f-desc"].forEach(id => {
+    document.getElementById(id).value = "";
+  });
+
+  document.getElementById("addModal").classList.remove("open");
+  activeCategory = "전체";
+  document.querySelectorAll(".filter-btn").forEach(b => {
+    b.classList.toggle("active", b.dataset.cat === "전체");
+  });
+
+  selectedId = newRest.id;
+  render();
+
+  setTimeout(() => {
+    const el = document.querySelector(`[data-id="${newRest.id}"]`);
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, 200);
+});
+
+// ── 초기화 ────────────────────────────────────────
+loadData();
+render();
+</script>
+</body>
+</html>
